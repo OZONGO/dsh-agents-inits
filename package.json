@@ -1,6 +1,6 @@
 {
   "name": "dsh-agents-init",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Run an AGENTS.md build, repair, or audit entirely inside a subagent, so the main conversation never pays for the work.",
   "keywords": [
     "dsh",
@@ -40,5 +40,8 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
   }
 }

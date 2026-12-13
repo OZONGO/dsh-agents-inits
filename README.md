@@ -37,7 +37,7 @@
 
 命令会立即返回一行回执，例如：
 
-> Started an AGENTS.md subagent (child-0123456). Its report will arrive when it finishes; this conversation stays out of the work until then.
+> Started an AGENTS.md subagent (agent-1). Its report will arrive when it finishes; this conversation stays out of the work until then.
 
 子代理完成后，报告自动回传。**期间主对话可以继续做别的事**——它没有被阻塞。
 
@@ -48,6 +48,10 @@ plugin_manager  action=install_bundle  target=<本目录的绝对路径>
 ```
 
 本组合包插入一行宿主条目（`skill-agents-init`）。`index.js` **只导入 Node 内置模块**，因此能在任何 profile 中激活，不依赖对 `@deepseek-ai/*` 包的 peer 解析。
+
+## 兼容性
+
+本版本面向 DSH `^0.3.0-rc.1`，并已在 0.3.0-rc.1 上通过命令注册与子代理激活契约测试。0.3 的 `SubagentActivationSpec` 直接接收 `prompt`、`parent` 与可选执行设置，旧版嵌套的 `request` 字段已移除；同时 `ctx.subagents.list()` 已移除，插件改用 `getProvider()` 探测后端。`package.json` 中的 `engines.dsh` 会阻止本插件在更旧的、不具备这些接口的 DSH 版本上加载。
 
 ## 配置
 
@@ -67,7 +71,7 @@ plugin_manager  action=install_bundle  target=<本目录的绝对路径>
     provider: spawn
 ```
 
-如果配置了不存在的 `provider`，命令会立刻报错并列出当前可用的后端名，不会静默失败。
+如果配置了不存在的 `provider`，命令会立刻报错并指出找不到的后端名，不会静默失败。0.3 的 `ctx.subagents` 不再提供列举所有已注册后端的 `list()`，请按 profile 里的 subagent backend 行核对 `provider`。
 
 ## 文件
 
@@ -88,7 +92,7 @@ node test/smoke.mjs
 node test/runtime.mjs
 ```
 
-`test/runtime.mjs` 需要一份 DSH 安装。它会自动搜索常见位置，也接受 `DSH_INSTALL_ROOT`；找不到时打印 SKIPPED 并以 0 退出。
+`test/runtime.mjs` 需要一份 DSH 安装。它会自动搜索常见位置，也接受 `DSH_INSTALL_ROOT` 或 `DSH_INSTALL_DIR`；找不到时打印 SKIPPED 并以 0 退出。
 
 ## 为什么没有 SKILL.md
 

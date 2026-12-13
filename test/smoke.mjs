@@ -14,10 +14,12 @@ function fakeContext({ providers = ['spawn'] } = {}) {
   const record = { commands: [], activations: [], steered: [], injected: [], logs: [] }
   const subagents = {
     getProvider: (providerName) => (providers.includes(providerName) ? { name: providerName } : undefined),
-    list: () => [...providers],
     async startActivation(spec) {
+      if (spec.request !== undefined) throw new Error('legacy nested request shape')
+      if (!Array.isArray(spec.prompt)) throw new Error('activation prompt must be a top-level array')
+      if (spec.parent === undefined) throw new Error('activation parent must be top-level')
       record.activations.push(spec)
-      return { childId: 'child-0123456789abcdef', messageId: 'msg-1' }
+      return { childId: 'child-0123456789abcdef', name: 'agent-1', messageId: 'msg-1' }
     },
   }
   const ctx = {
@@ -79,13 +81,14 @@ console.log('ok  activation registers exactly one command')
   const spec = r.activations[0]
   assert.equal(spec.provider, 'spawn', 'the default provider is the in-process spawn backend')
   assert.equal(spec.delivery, 'parent', 'the result returns to this parent')
-  assert.equal(spec.request.parent.id, 'session-1', 'the calling agent is the parent')
-  assert.equal(spec.request.cwd, 'C:/repo', 'the child inherits the working directory')
+  assert.equal(spec.parent.id, 'session-1', 'the calling agent is the parent')
+  assert.equal(spec.cwd, 'C:/repo', 'the child inherits the working directory')
   assert.equal(spec.label, 'AGENTS.md', 'the child is labelled')
-  assert.equal(spec.request.prompt.length, 1, 'one prompt block')
-  assert.equal(spec.request.prompt[0].type, 'text', 'the prompt is text')
+  assert.equal(spec.prompt.length, 1, 'one prompt block')
+  assert.equal(spec.prompt[0].type, 'text', 'the prompt is text')
+  assert.equal('request' in spec, false, 'the removed nested request object is not sent')
 
-  const prompt = spec.request.prompt[0].text
+  const prompt = spec.prompt[0].text
   assert.ok(prompt.includes('methodology.md'), 'the prompt points at the method file')
   assert.ok(prompt.includes('audit this repo'), 'the user request is forwarded')
   assert.ok(prompt.includes('Never invent a command'), 'the hard rule survives')
@@ -104,7 +107,7 @@ console.log('ok  activation registers exactly one command')
 
   // The method body must be referenced, never inlined: inlining would defeat
   // the entire design, because the prompt is part of the parent's tool call.
-  const prompt = r.activations[0].request.prompt[0].text
+  const prompt = r.activations[0].prompt[0].text
   assert.ok(prompt.length < 1500, `the prompt stays small (was ${prompt.length} chars)`)
   assert.ok(!prompt.includes('# Writing an AGENTS.md'), 'the method body is not inlined')
   assert.ok(!prompt.includes('## Anti-patterns'), 'no method section is inlined')
@@ -137,6 +140,7 @@ console.log('ok  activation registers exactly one command')
   const result = await r.commands[0].handler(call)
   assert.equal(result.kind, 'error', 'a missing provider is an error')
   assert.ok(result.text.includes('No subagent provider'), 'the error names the problem')
+  assert.ok(result.text.includes('spawn'), 'the error names the provider that was looked up')
   assert.equal(r.activations.length, 0, 'nothing is started')
   assert.equal(steered.length, 0, 'nothing is steered')
   console.log('ok  a missing provider fails loudly before starting')

@@ -15,10 +15,14 @@
  * next invocation without restarting the host. This module imports only Node
  * builtins, so it activates in any profile regardless of peer resolution.
  *
+ * Targets DSH `^0.3.0-rc.1`: `startActivation()` takes `prompt`, `parent`, and
+ * the optional execution settings directly on the activation spec (the old
+ * nested `request` object is gone), and `ctx.subagents` exposes
+ * `getProvider()` but no `list()`.
+ *
  * @module dsh-agents-init
  */
 
-import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -141,10 +145,9 @@ async function run(ctx, config, invocation) {
 
   const provider = config.provider
   if (ctx.subagents.getProvider(provider) === undefined) {
-    const available = ctx.subagents.list()
     return {
       kind: 'error',
-      text: `No subagent provider named "${provider}" is mounted. Available: ${available.length > 0 ? available.join(', ') : 'none'}. Set the provider field to one of those.`,
+      text: `No subagent provider named "${provider}" is mounted. Check the provider field against the subagent backend rows in this profile.`,
     }
   }
 
@@ -155,15 +158,12 @@ async function run(ctx, config, invocation) {
     activation = await ctx.subagents.startActivation({
       provider,
       label: 'AGENTS.md',
-      request: {
-        prompt: [{ type: 'text', text: prompt }],
-        parent: agent,
-        signal,
-        ...cwd === undefined ? {} : { cwd },
-        ...config.agentPreset.length === 0 ? {} : { agentPreset: config.agentPreset },
-      },
+      prompt: [{ type: 'text', text: prompt }],
+      parent: agent,
       signal,
       delivery: 'parent',
+      ...cwd === undefined ? {} : { cwd },
+      ...config.agentPreset.length === 0 ? {} : { agentPreset: config.agentPreset },
     })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
@@ -175,7 +175,7 @@ async function run(ctx, config, invocation) {
   // could be reading it.
   return {
     kind: 'success',
-    text: `Started an AGENTS.md subagent (${activation.childId.slice(0, 8)}). Its report will arrive when it finishes; this conversation stays out of the work until then.`,
+    text: `Started an AGENTS.md subagent (${activation.name || activation.childId.slice(0, 8)}). Its report will arrive when it finishes; this conversation stays out of the work until then.`,
   }
 }
 

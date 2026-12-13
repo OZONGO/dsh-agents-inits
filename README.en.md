@@ -37,7 +37,7 @@ This is not "write the skill shorter" — it is keeping it out of the context en
 
 The command returns one line immediately:
 
-> Started an AGENTS.md subagent (child-0123456). Its report will arrive when it finishes; this conversation stays out of the work until then.
+> Started an AGENTS.md subagent (agent-1). Its report will arrive when it finishes; this conversation stays out of the work until then.
 
 The report arrives automatically when the child settles. **The main conversation is free to do other work meanwhile** — it is not blocked.
 
@@ -48,6 +48,10 @@ plugin_manager  action=install_bundle  target=<absolute path to this directory>
 ```
 
 The bundle inserts one Host row (`skill-agents-init`). Its `index.js` imports **only Node builtins**, so it activates in any profile without peer resolution against `@deepseek-ai/*` packages.
+
+## Compatibility
+
+This version targets DSH `^0.3.0-rc.1` and passes its command-registration and subagent-activation contract tests on 0.3.0-rc.1. In 0.3, `SubagentActivationSpec` carries `prompt`, `parent`, and the optional execution settings directly; the old nested `request` field is gone. `ctx.subagents.list()` is also gone, so the plugin probes a backend with `getProvider()`. The `engines.dsh` entry in `package.json` refuses to load this plugin on older DSH versions that lack these interfaces.
 
 ## Config
 
@@ -67,7 +71,7 @@ All fields optional. Unknown fields and wrong types fail activation loudly.
     provider: spawn
 ```
 
-An unknown `provider` fails the command immediately and lists the backends that are actually mounted, rather than failing silently.
+An unknown `provider` fails the command immediately and names the backend it looked for, rather than failing silently. `ctx.subagents` in 0.3 no longer exposes `list()` to enumerate every registered backend; check the `provider` value against the profile's subagent backend rows.
 
 ## Files
 
@@ -88,7 +92,7 @@ node test/smoke.mjs
 node test/runtime.mjs
 ```
 
-`test/runtime.mjs` needs a DSH installation. It searches common locations and honours `DSH_INSTALL_ROOT`; when it finds none it prints SKIPPED and exits 0.
+`test/runtime.mjs` needs a DSH installation. It searches common locations and honours `DSH_INSTALL_ROOT` or `DSH_INSTALL_DIR`; when it finds none it prints SKIPPED and exits 0.
 
 ## Why there is no SKILL.md
 

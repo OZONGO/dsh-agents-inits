@@ -1,5 +1,5 @@
-# agents-init bundle patch: inserts the Host row that owns the skill provider
-# and the /agentinit command.
+# agents-init bundle patch: inserts the Host row that owns the /agentinit
+# command and the subagent workflow.
 - insert:
     - id: skill-agents-init
       name: 'dsh-agents-init'

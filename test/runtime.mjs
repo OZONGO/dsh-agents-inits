@@ -12,13 +12,14 @@
 
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { apply, inject, name, COMMAND_NAME } from '../index.js'
 
 /** Directories that commonly hold a DSH installation on each platform. */
 const CANDIDATES = [
   process.env.DSH_INSTALL_ROOT,
+  process.env.DSH_INSTALL_DIR === undefined ? undefined : dirname(process.env.DSH_INSTALL_DIR),
   'E:/AI/dsh/DSH Desktop/resources/app',
   'C:/Program Files/DSH Desktop/resources/app',
   '/Applications/DSH Desktop.app/Contents/Resources/app',
@@ -28,6 +29,9 @@ const CANDIDATES = [
 /** Locate `@deepseek-ai` inside a DSH installation. */
 function findPackages() {
   for (const root of CANDIDATES) {
+    // DSH_INSTALL_DIR points inside `node_modules/@deepseek-ai`; accept that
+    // directory directly as well as an app root that contains `node_modules`.
+    if (existsSync(join(root, 'cordis', 'lib', 'index.js'))) return root
     const packages = join(root, 'node_modules', '@deepseek-ai')
     if (existsSync(join(packages, 'cordis', 'lib', 'index.js'))) return packages
   }
@@ -52,10 +56,12 @@ function subagentService() {
   return {
     activations,
     getProvider: (providerName) => (providerName === 'spawn' ? { name: 'spawn' } : undefined),
-    list: () => ['spawn'],
     async startActivation(spec) {
+      if (spec.request !== undefined) throw new Error('legacy nested request shape')
+      if (!Array.isArray(spec.prompt)) throw new Error('activation prompt must be a top-level array')
+      if (spec.parent === undefined) throw new Error('activation parent must be top-level')
       activations.push(spec)
-      return { childId: 'child-0123456789abcdef', messageId: 'msg-1' }
+      return { childId: 'child-0123456789abcdef', name: 'agent-1', messageId: 'msg-1' }
     },
   }
 }
@@ -106,8 +112,9 @@ assert.equal(subagents.activations.length, 1, 'exactly one subagent activation s
 const spec = subagents.activations[0]
 assert.equal(spec.provider, 'spawn', 'the spawn provider is used')
 assert.equal(spec.delivery, 'parent', 'the child reports back to this parent')
-assert.equal(spec.request.parent.id, 'session-live', 'the calling agent is the parent')
-const prompt = spec.request.prompt[0].text
+assert.equal(spec.parent.id, 'session-live', 'the calling agent is the parent')
+assert.equal('request' in spec, false, 'the removed nested request object is not sent')
+const prompt = spec.prompt[0].text
 assert.ok(prompt.includes('methodology.md'), 'the child is pointed at the method')
 assert.ok(prompt.includes('audit this repo'), 'the input is forwarded')
 assert.ok(!prompt.includes('# Writing an AGENTS.md'), 'the method body is not inlined')
