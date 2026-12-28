@@ -1,68 +1,100 @@
 # dsh-agents-init
 
-Runs the whole "write AGENTS.md" job inside a subagent. The main conversation issues one command and receives one report — **the instruction body never enters it at all**.
-
 English | [中文](README.md)
 
-## How the zero-context path works
+**Write, repair, or audit `AGENTS.md` for the current repository inside [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH).**
 
-A skill normally has to be loaded into the model's context before the model can follow it — that loading is the cost. This plugin skips that step:
+[![version](https://img.shields.io/badge/version-1.3.0-4d6bfe.svg)](package.json)
+[![DSH](https://img.shields.io/badge/DSH-%5E0.4.0--rc.1-4d6bfe.svg)](https://github.com/deepseek-ai/deepseek-harness)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![npm version](https://img.shields.io/npm/v/dsh-agents-init.svg)](https://www.npmjs.com/package/dsh-agents-init)
 
-```
-user types /agentinit
-      ↓
-the command handler calls ctx.subagents.startActivation() directly
-      ↓
-the child reads references/methodology.md in its own context and works
-      ↓
-the child finishes; its report returns as a subagent-settled notice that wakes the parent
-```
+`dsh-agents-init` is a plugin for DeepSeek Harness (DSH) that provides the `/agentinit` command: write, repair, or audit `AGENTS.md` for the current repository.
 
-The key point: **the command handler is host code, not the model.** It spawns a child directly, and the child reads the method itself. The main window never sees a single instruction.
-
-| | A traditional skill | This plugin |
-|---|---|---|
-| Enters the main window on activation | the whole body (thousands of tokens) | **0** |
-| Who reads the method | the main model | the subagent |
-| What the main window pays | body + tool trace + report | **one receipt + the report** |
-
-This is not "write the skill shorter" — it is keeping it out of the context entirely.
+The plugin performs the work through a subagent. The subagent follows the methodology in `references/methodology.md`, which defines what is worth writing, the 150-line cap, how to verify commands and paths, how to merge an existing `AGENTS.md` without deleting human-authored content, and how to report back when done.
 
 ## Usage
 
-```
-/agentinit                          # start
-/agentinit audit this repo          # your request, forwarded verbatim to the child
+```text
+/agentinit                     # start right away
+/agentinit audit this repo    # pass a request, forwarded verbatim to the subagent
 ```
 
-The command returns one line immediately:
+The command returns immediately with a one-line acknowledgement, for example:
 
 > Started an AGENTS.md subagent (agent-1). Its report will arrive when it finishes; this conversation stays out of the work until then.
 
-The report arrives automatically when the child settles. **The main conversation is free to do other work meanwhile** — it is not blocked.
+When the subagent finishes, its report is delivered back automatically. While it runs, the current conversation can continue with other work.
 
-## Install
+## Installation
+
+The bundle patch inserts one Host entry (`id: skill-agents-init`, `name: dsh-agents-init`).
+
+### Requirements
+
+| Item | Requirement |
+|---|---|
+| DeepSeek Harness | `^0.4.0-rc.1` (`engines.dsh`); v1.3.0 does not support DSH 0.3.x or earlier. |
+
+### dsh-market Plugin Market (recommended)
+
+If the dsh-market plugin is installed, search for **dsh-agents-init** on the **Plugin Market** page and install it.
+
+### DSH Desktop
+
+1. Open the **Plugins** page.
+2. Choose **Add plugin** to install `dsh-agents-init`; when installing from local source, select this plugin's directory.
+3. Enable the bundle. If DSH prompts you, reopen the window or restart DSH.
+
+### Command line (Web / custom profile)
+
+Install:
 
 ```bash
-plugin_manager  action=install_bundle  target=<absolute path to this directory>
+dsh plugin --profile <profile> add dsh-agents-init
 ```
 
-The bundle inserts one Host row (`skill-agents-init`). Its `index.js` imports **only Node builtins**, so it activates in any profile without peer resolution against `@deepseek-ai/*` packages.
+Update:
+
+```bash
+dsh plugin --profile <profile> update dsh-agents-init
+```
+
+When installing from local source, replace the package name with the absolute path to the plugin directory (it will be linked as a `link:` dependency):
+
+```bash
+dsh plugin --profile <profile> add "D:\path\to\dsh-agents-inits"
+```
+
+Replace `<profile>` with the target profile name (usually `web`). Restart DSH completely after installing or updating.
+
+**The `desktop` profile of DSH Desktop is managed by the Electron app itself**: install from the Plugins page in the desktop app (or via dsh-market); the `dsh` command refuses to manage the `desktop` profile.
+
+### Verify it is loaded
+
+- The **Plugins** page shows the `dsh-agents-init` bundle and its Host entry `skill-agents-init`;
+- `/agentinit` is available in a session (the command is registered).
+
+### Dependency details
+
+No runtime npm dependencies, no peer dependencies, and no build step: `index.js` only imports `node:fs`, `node:path`, and `node:url`.
 
 ## Compatibility
 
-This version targets DSH `^0.3.0-rc.1` and passes its command-registration and subagent-activation contract tests on 0.3.0-rc.1. In 0.3, `SubagentActivationSpec` carries `prompt`, `parent`, and the optional execution settings directly; the old nested `request` field is gone. `ctx.subagents.list()` is also gone, so the plugin probes a backend with `getProvider()`. The `engines.dsh` entry in `package.json` refuses to load this plugin on older DSH versions that lack these interfaces.
+This release targets DSH `^0.4.0-rc.1` and has passed command-registration and subagent-activation contract tests on 0.4.0-rc.1. `engines.dsh` in `package.json` prevents the plugin from loading on incompatible DSH versions.
 
-## Config
+In 0.4, `SubagentActivationSpec` directly accepts `prompt`, `parent`, and optional execution settings; `ctx.subagents.list()` has been removed, so the plugin uses `getProvider()` to probe the backend.
 
-All fields optional. Unknown fields and wrong types fail activation loudly.
+## Configuration
+
+All fields are optional. Unknown fields and type errors cause plugin activation to fail rather than being silently ignored.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `provider` | `spawn` | Subagent backend name. `spawn` is the in-process implementation `dsh-base` mounts. |
-| `agentPreset` | `""` | Agent preset for the child; empty inherits the parent's. |
-| `allowMethodEdit` | `true` | Whether the child may correct the method file when a run proves a rule wrong. |
-| `activationNote` | `""` | Extra guidance appended to every run. |
+| `provider` | `spawn` | Name of the subagent backend. `spawn` is the in-process implementation mounted by `dsh-base`. |
+| `agentPreset` | `""` | Agent preset for the subagent; leave empty to inherit from the parent. Only `provider: spawn` supports a separate preset. |
+| `allowMethodEdit` | `true` | Whether the subagent may revise the methodology document (when a run proves a rule is wrong). |
+| `activationNote` | `""` | Extra instructions appended to every run. |
 
 ```yaml
 - id: skill-agents-init
@@ -71,37 +103,38 @@ All fields optional. Unknown fields and wrong types fail activation loudly.
     provider: spawn
 ```
 
-An unknown `provider` fails the command immediately and names the backend it looked for, rather than failing silently. `ctx.subagents` in 0.3 no longer exposes `list()` to enumerate every registered backend; check the `provider` value against the profile's subagent backend rows.
+If you configure a `provider` that does not exist, the command fails immediately and names the missing backend. `ctx.subagents` provides no `list()` for enumerating all registered backends; check the `provider` against the subagent backend lines in your profile. A standalone `agentPreset` is only supported by the `spawn` backend (`fork` has `capabilities.agentPreset` set to `false`).
+
+## How it works
+
+1. The `/agentinit` handler checks that `references/methodology.md` exists and is non-empty.
+2. It takes the working directory of the current session and confirms that the configured subagent provider is mounted.
+3. It calls `ctx.subagents.startActivation()` to spawn a subagent (`delivery: 'parent'`), giving the prompt only the path to the methodology document for the subagent to read itself.
+4. When the subagent finishes, the report is delivered back to the parent agent as a `subagent-settled` notification.
 
 ## Files
 
-| File | Role |
+| File | Purpose |
 |---|---|
-| `index.js` | Host plugin: the `/agentinit` command, which spawns a subagent directly. |
-| `references/methodology.md` | The method. **Read only by the subagent**, never by the main window. |
-| `cordis.patch.yml` | Bundle patch inserting the Host row. |
-| `scripts/agents_md.py` | Read-only checker for commands and paths (`sections`, `check`, `stats`). |
-| `locale/en.json`, `locale/zh.json` | Plugin Manager display metadata. |
-| `test/smoke.mjs` | Offline contract checks against a fake context. |
-| `test/runtime.mjs` | Mounts on the real Cordis runtime and drives the real commands service. |
+| `index.js` | Host plugin: the `/agentinit` command + direct subagent activation. |
+| `references/methodology.md` | AGENTS.md writing methodology followed by the subagent. |
+| `scripts/agents_md.py` | Read-only checker that verifies commands and paths (`sections`, `check`, `stats`). |
+| `cordis.patch.yml` | Bundle patch that inserts the Host entry. |
+| `locale/en.json`, `locale/zh.json` | Display metadata for the plugin management page. |
+| `test/smoke.mjs` | Offline contract checks using a fake context. |
+| `test/runtime.mjs` | Mounts into a real Cordis runtime and drives the real `commands` service. |
 
-Run the tests with plain Node — no dependencies:
+Tests run with plain Node and no dependencies:
 
 ```bash
 node test/smoke.mjs
 node test/runtime.mjs
 ```
 
-`test/runtime.mjs` needs a DSH installation. It searches common locations and honours `DSH_INSTALL_ROOT` or `DSH_INSTALL_DIR`; when it finds none it prints SKIPPED and exits 0.
+`test/runtime.mjs` needs a DSH installation. It searches common locations automatically and also accepts `DSH_INSTALL_ROOT` or `DSH_INSTALL_DIR`; if none is found, it prints SKIPPED and exits with 0.
 
-## Why there is no SKILL.md
+## Known limitations
 
-An earlier version was a skill plus a `/agentinit` command. The skill path had a problem: `SKILL.md` must be injected into the main window to take effect, and those 686 tokens were paid on every run.
+**The `AGENTS.md` artifact is loaded automatically.** Once `AGENTS.md` is written into a repository, `dsh-agent-instructions` picks it up as a candidate and loads it along the whole chain from the project root to the session working directory.
 
-The plugin no longer registers a skill provider, and `SKILL.md` is gone. The method exists as one copy (`references/methodology.md`) with one reader (the subagent). The trade: the model can no longer *discover* this capability on its own — only your `/agentinit` triggers it. That is the intended trade.
-
-## Known boundaries
-
-**The production is isolated, not the product.** Once written into a repository, `AGENTS.md` is injected automatically by `dsh-agent-instructions`, which treats `AGENTS.md` / `CLAUDE.md` as candidates and loads the whole chain from the project root down to the session working directory. A subagent spares you the cost of reading a repository, but the file it produces still enters every request by design. That is the AGENTS.md trade: a small file, paid for on every request, to keep each request correct.
-
-**Editing this plugin needs a host restart.** Node's ESM has no module-cache invalidation, so re-enabling the plugin reuses the module already loaded in the process. After changing `index.js`, restart DSH rather than toggling the plugin. `references/methodology.md` is unaffected — it is re-read on every run.
+**Restart the host after modifying this plugin.** Node's ESM has no module cache invalidation mechanism, so re-enabling the plugin reuses modules already loaded in the process. After changing `index.js`, restart DSH rather than just toggling the plugin's enabled state. `references/methodology.md` is unaffected — it is re-read on every run.

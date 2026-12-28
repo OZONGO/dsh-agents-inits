@@ -15,7 +15,7 @@
  * next invocation without restarting the host. This module imports only Node
  * builtins, so it activates in any profile regardless of peer resolution.
  *
- * Targets DSH `^0.3.0-rc.1`: `startActivation()` takes `prompt`, `parent`, and
+ * Targets DSH `^0.4.0-rc.1`: `startActivation()` takes `prompt`, `parent`, and
  * the optional execution settings directly on the activation spec (the old
  * nested `request` object is gone), and `ctx.subagents` exposes
  * `getProvider()` but no `list()`.
