@@ -1,0 +1,8 @@
+{
+  "name": "agents-md-fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "lint": "eslint ."
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "dsh-agents-init",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Run an AGENTS.md build, repair, or audit entirely inside a subagent, so the main conversation never pays for the work.",
   "keywords": [
     "dsh",
@@ -23,6 +23,7 @@
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
@@ -32,10 +33,16 @@
     "scripts/agents_md.py",
     "locale/en.json",
     "locale/zh.json",
+    "docs",
+    "icon.svg",
     "README.md",
     "README.en.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
+  "scripts": {
+    "test": "node test/smoke.mjs && node test/runtime.mjs"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -43,5 +50,11 @@
   },
   "engines": {
     "dsh": "^0.4.0-rc.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "~3.21.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "3.21.0"
   }
 }

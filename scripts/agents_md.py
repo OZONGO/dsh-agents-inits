@@ -360,7 +360,17 @@ def cmd_check(args):
             rows.append({"line": lineno, "kind": "command", "ref": cmd,
                          "status": status, "note": note})
     if args.json:
-        print(json.dumps({"checked": rows, "skipped": skipped}, indent=2))
+        print(json.dumps({
+            "checked": rows,
+            "skipped": skipped,
+            "summary": {
+                "checked": len(rows),
+                "ok": sum(1 for r in rows if r["status"] == "ok"),
+                "warn": sum(1 for r in rows if r["status"] == "warn"),
+                "missing": sum(1 for r in rows if r["status"] == "missing"),
+                "skipped": len(skipped),
+            },
+        }, indent=2))
         return 1 if any(r["status"] == "missing" for r in rows) else 0
     bad = [r for r in rows if r["status"] == "missing"]
     warn = [r for r in rows if r["status"] == "warn"]
@@ -401,32 +411,9 @@ def estimate_tokens(text):
     return int(cjk / 1.5 + (len(text) - cjk) / 4)
 
 
-def cmd_stats(args):
-    text = read(args.file)
+def collect_smells(text):
+    """Return the heuristic smell candidates as (kind, line, snippet) tuples."""
     lines = text.splitlines()
-    tokens = estimate_tokens(text)
-    secs = parse_sections(text)
-
-    if args.json:
-        print(json.dumps({
-            "lines": len(lines),
-            "words": len(text.split()),
-            "tokens": tokens,
-            "sections": [{k: v for k, v in s.items() if k != "text"} for s in secs],
-        }, indent=2))
-        return 0
-
-    print("File     " + args.file)
-    print("Lines    " + str(len(lines)))
-    print("Words    " + str(len(text.split())))
-    print("Tokens   ~" + str(tokens))
-    print()
-    print("Sections by weight")
-    for s in sorted(secs, key=lambda x: -x["chars"])[:10]:
-        print("  " + str(s["chars"]).rjust(6) + " chars  "
-              + str(s["body_lines"]).rjust(4) + " lines   "
-              + "#" * s["level"] + " " + s["title"])
-
     findings = []
     for i, line in enumerate(lines, 1):
         low = line.lower()
@@ -438,9 +425,44 @@ def cmd_stats(args):
             findings.append(("lint-leakage", i, line.strip()[:90]))
         elif any(p in low for p in GENERIC_ADVICE):
             findings.append(("generic-advice", i, line.strip()[:90]))
-    for s in secs:
+    for s in parse_sections(text):
         if s["title"] != "(preamble)" and OVERVIEW_HEADINGS.search(s["title"]):
             findings.append(("repo-overview", s["start"], s["title"]))
+    return findings
+
+
+def cmd_stats(args):
+    text = read(args.file)
+    lines = text.splitlines()
+    tokens = estimate_tokens(text)
+    secs = parse_sections(text)
+    findings = collect_smells(text)
+    over_budget = len(lines) > HARD_CAP
+
+    if args.json:
+        print(json.dumps({
+            "lines": len(lines),
+            "words": len(text.split()),
+            "tokens": tokens,
+            "sections": [{k: v for k, v in s.items() if k != "text"} for s in secs],
+            "findings": [{"kind": kind, "line": line, "snippet": snippet}
+                         for kind, line, snippet in findings],
+            "hardCap": HARD_CAP,
+            "overBudget": over_budget,
+            "withinRecommended": RECOMMENDED[0] <= len(lines) <= RECOMMENDED[1],
+        }, indent=2))
+        return 2 if over_budget else 0
+
+    print("File     " + args.file)
+    print("Lines    " + str(len(lines)))
+    print("Words    " + str(len(text.split())))
+    print("Tokens   ~" + str(tokens))
+    print()
+    print("Sections by weight")
+    for s in sorted(secs, key=lambda x: -x["chars"])[:10]:
+        print("  " + str(s["chars"]).rjust(6) + " chars  "
+              + str(s["body_lines"]).rjust(4) + " lines   "
+              + "#" * s["level"] + " " + s["title"])
 
     print()
     print("Smell candidates")

@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "AGENTS.md Subagent",
-    "description": "Build, repair, or audit an AGENTS.md inside a subagent, so no instructions enter the main conversation. Runs with /agentinit."
+    "description": "Build, repair, or audit an AGENTS.md inside a subagent, so no instructions enter the main conversation. Run /agentinit; /agentinit status shows progress and the checker receipt, /agentinit stop stops a run, and /agentinit note adds guidance.",
+    "detail": "docs/DETAIL.md"
   }
 }

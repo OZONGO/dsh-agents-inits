@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20.x, 22.x]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the schema peer for unit tests
+        run: npm install --no-package-lock --ignore-scripts
+      - name: Syntax check
+        run: node --check index.js
+      - name: Offline contract tests
+        run: node test/smoke.mjs
+      - name: Runtime contract tests (skipped when DSH is absent)
+        run: node test/runtime.mjs
+      - name: Checker unit tests
+        run: python -m unittest discover -s test -p "test_*.py" -v
+      - name: Packed file list
+        run: npm pack --dry-run
